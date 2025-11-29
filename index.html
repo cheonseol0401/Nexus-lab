@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEXUS LAB :: Cosmic Frontier</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #030305; --text-color: #c5c6c7;
+            --accent-color: #66fcf1; --health-color: #00ff00;
+            --main-font: 'Orbitron', sans-serif;
+            --exp-border: #ff00aa; /* 핑크 포인트 */
+            --exp-accent: #00ffff; /* 시안 포인트 */
+        }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: var(--bg-color); font-family: var(--main-font); user-select: none; color: #fff; }
+        
+        /* UI 요소 */
+        header { position: absolute; top: 0; left: 0; width: 100%; padding: 30px 50px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; box-sizing: border-box; }
+        .logo { font-size: 1.5rem; font-weight: 700; color: var(--accent-color); text-shadow: 0 0 10px rgba(102, 252, 241, 0.5); pointer-events: auto; }
+        
+        #intro-text { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 4rem; font-weight: 900; letter-spacing: 5px; text-shadow: 0 0 30px var(--accent-color); z-index: 1000; pointer-events: none; transition: opacity 1.5s ease-out; }
+        body.intro-finished #intro-text { opacity: 0; }
+        #canvas-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+
+        .bottom-ui-wrapper { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; z-index: 10; pointer-events: none; transition: opacity 0.5s; }
+        .waveform-frame { width: 700px; max-width: 90%; height: 80px; position: relative; background: rgba(0,0,0,0.5); border: 1px solid rgba(102, 252, 241, 0.3); display: flex; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        #waveform-canvas-js { width: 100%; height: 100%; display: block; }
+        .control-guide-text { font-size: 0.8rem; color: rgba(255,255,255,0.5); letter-spacing: 0.1em; margin-top: 10px; }
+        footer { position: absolute; bottom: 10px; width: 100%; text-align: center; font-size: 0.7rem; opacity: 0.5; pointer-events: none; z-index: 5; }
+
+        /* 헬스케어 HUD */
+        #health-hud { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 50; display: none; padding: 80px 40px; box-sizing: border-box; pointer-events: none; }
+        #health-hud.active { display: block; }
+        .hud-panel { position: absolute; background: rgba(0, 20, 0, 0.7); border: 1px solid var(--health-color); padding: 20px; backdrop-filter: blur(10px); pointer-events: auto; border-radius: 5px; box-shadow: 0 0 20px rgba(0, 255, 0, 0.1); width: 300px; }
+        .hud-panel h3 { color: var(--health-color); margin: 0 0 15px 0; font-size: 1.2rem; border-bottom: 1px solid rgba(0,255,0,0.3); padding-bottom: 5px; letter-spacing: 2px; }
+        .panel-left { top: 15%; left: 5%; }
+        .panel-right { top: 15%; right: 5%; }
+        .panel-bottom { bottom: 15%; left: 50%; transform: translateX(-50%); width: 60%; text-align: center; }
+        .data-row { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.9rem; color: #ccc; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; }
+        .data-val { font-weight: bold; color: #fff; font-size: 1.1rem; }
+        
+        #ecg-canvas { width: 100%; height: 90px; background: #000; border: 1px solid #004400; margin-top: 10px; box-shadow: inset 0 0 20px rgba(0,255,0,0.1); }
+        
+        .back-btn { position: fixed; top: 30px; right: 40px; font-size: 1rem; color: var(--health-color); border: 1px solid var(--health-color); padding: 10px 25px; cursor: pointer; z-index: 100; pointer-events: auto; background: rgba(0,0,0,0.8); display: none; transition: 0.3s; }
+        .back-btn.active { display: block; } .back-btn:hover { background: var(--health-color); color: #000; }
+
+        .layer-btn { background: rgba(0, 0, 0, 0.5); border: 1px solid #555; color: #aaa; padding: 8px 12px; cursor: pointer; font-family: 'Orbitron'; font-size: 0.8rem; transition: 0.3s; flex: 1; text-align: center; }
+        .layer-btn:hover { border-color: #fff; color: #fff; }
+        .layer-btn.active { border-color: var(--health-color); color: var(--health-color); box-shadow: 0 0 10px rgba(0,255,0,0.3); }
+
+        /* [NEW] EXP 버튼 스타일 (Left Panel에 추가) */
+        .exp-trigger-btn { margin-top: 15px; width: 100%; background: linear-gradient(90deg, #ff00aa, #00ffff); border: none; color: #000; font-weight: bold; padding: 10px; font-family: 'Orbitron'; cursor: pointer; transition: 0.3s; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+        .exp-trigger-btn:hover { filter: brightness(1.2); letter-spacing: 2px; }
+
+        /* [NEW] Work Experience 오버레이 스타일 */
+        #exp-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); z-index: 70; display: none; justify-content: center; align-items: center; opacity: 0; pointer-events: auto; }
+        #exp-overlay.active { display: flex; opacity: 1; transition: opacity 0.5s; }
+        
+        .exp-frame {
+            width: 85%; height: 600px;
+            background: rgba(10, 10, 20, 0.85);
+            border: 2px solid var(--exp-border);
+            border-image: linear-gradient(to right, var(--exp-border), var(--exp-accent)) 1;
+            box-shadow: 0 0 30px rgba(255, 0, 170, 0.2);
+            position: relative; padding: 40px; box-sizing: border-box;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .exp-header { font-size: 2rem; color: #fff; text-shadow: 0 0 10px var(--exp-accent); margin-bottom: 60px; text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 10px; width: 100%; text-align: center; }
+        .exp-timeline-wrapper { position: relative; width: 100%; height: 300px; display: flex; align-items: center; }
+        .timeline-axis { position: absolute; top: 50%; left: 0; width: 100%; height: 4px; background: linear-gradient(90deg, var(--exp-border), var(--exp-accent)); transform: translateY(-50%); box-shadow: 0 0 10px var(--exp-accent); }
+        
+        .timeline-node { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; background: #000; border: 3px solid #fff; border-radius: 50%; cursor: pointer; transition: 0.3s; z-index: 2; }
+        .timeline-node:hover { transform: translate(-50%, -50%) scale(1.3); background: var(--exp-accent); box-shadow: 0 0 15px var(--exp-accent); }
+
+        /* 설명 카드 */
+        .exp-card { position: absolute; width: 220px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.3); padding: 15px; border-radius: 5px; opacity: 0; transform: scale(0.8); transition: 0.5s; }
+        .exp-card h4 { color: var(--exp-accent); margin: 0 0 5px 0; font-size: 0.9rem; }
+        .exp-card p { font-size: 0.7rem; color: #ccc; margin: 0; line-height: 1.4; }
+        
+        /* 위/아래 배치 */
+        .node-top .exp-card { bottom: 35px; left: 50%; transform: translateX(-50%); border-bottom: 2px solid var(--exp-border); }
+        .node-bottom .exp-card { top: 35px; left: 50%; transform: translateX(-50%); border-top: 2px solid var(--exp-accent); }
+        .node-top::after { content:''; position: absolute; bottom: 20px; left: 50%; height: 15px; width: 1px; background: var(--exp-border); }
+        .node-bottom::after { content:''; position: absolute; top: 20px; left: 50%; height: 15px; width: 1px; background: var(--exp-accent); }
+
+        /* 미니 차트 스타일 */
+        .mini-chart { display: flex; align-items: flex-end; justify-content: space-between; height: 40px; margin-top: 10px; border-bottom: 1px solid #555; padding-bottom: 2px; }
+        .chart-bar { width: 15%; background: linear-gradient(to top, rgba(0,255,255,0.2), var(--exp-accent)); opacity: 0.8; }
+
+        .close-exp-btn { position: absolute; top: 20px; right: 20px; font-size: 2rem; color: var(--exp-border); cursor: pointer; transition: 0.3s; }
+        .close-exp-btn:hover { transform: rotate(90deg); color: #fff; }
+
+        /* 일반 모달 */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); z-index: 60; display: none; justify-content: center; align-items: center; opacity: 0; transition: opacity 0.5s; }
+        .modal-overlay.active { display: flex; opacity: 1; }
+        .modal-content { background: #1f2833; border: 1px solid #fff; padding: 40px; width: 90%; max-width: 500px; position: relative; box-shadow: 0 0 50px rgba(255,255,255,0.1); }
+        .modal-close-btn { position: absolute; top: 15px; right: 20px; font-size: 2rem; cursor: pointer; color: #fff; }
+        
+        #loading-msg { position: fixed; bottom: 20px; right: 20px; color: #00ff00; font-size: 0.8rem; display: block; z-index: 200; }
+    </style>
+</head>
+<body>
+    <div id="intro-text">INITIALIZING SYSTEM_</div>
+    <div id="loading-msg">LOADING SYSTEM...</div>
+    <div id="canvas-container"></div>
+    
+    <header><div class="logo">NEXUS <span>LAB</span></div></header>
+    
+    <div class="bottom-ui-wrapper" id="main-ui">
+        <div class="waveform-frame"><canvas id="waveform-canvas-js"></canvas></div>
+        <div class="control-guide-text">[ <span>WHEEL</span> : ZOOM ] &nbsp;|&nbsp; [ <span>DRAG</span> : ROTATE ] &nbsp;|&nbsp; [ <span>CLICK</span> : ACCESS ]</div>
+    </div>
+
+    <footer><p>COPYRIGHT © 2025 NEXUS LAB. SYSTEM ONLINE.</p></footer>
+
+    <div id="health-hud">
+        <div class="panel-left hud-panel">
+            <h3>BIOMETRIC SCAN</h3>
+            
+            <div style="display:flex; gap:5px; margin-bottom:20px;">
+                <div class="layer-btn active" onclick="switchLayer('skin', this)">SKIN</div>
+                <div class="layer-btn" onclick="switchLayer('muscle', this)" style="border-color:#ff0055; color:#ff88aa;">MUSCLE</div>
+                <div class="layer-btn" onclick="switchLayer('skeleton', this)" style="border-color:#ffffff; color:#dddddd;">BONE</div>
+            </div>
+
+            <div class="data-row"><span>STATUS</span><span class="data-val" style="color:#00ff00;">STABLE</span></div>
+            <div class="data-row"><span>GENDER / AGE</span><span class="data-val">M / 24</span></div>
+            <div class="data-row"><span>HEIGHT / WEIGHT</span><span class="data-val">178cm / 72kg</span></div>
+            
+            <button class="exp-trigger-btn" onclick="openExperience()">VIEW EXPERIENCE</button>
+
+            <div style="margin-top: 20px; color: #88ff88; font-size: 0.8rem; line-height: 1.6;">
+                > 3D Body Mapping... [ACTIVE]<br>
+                > Neural network active.<br>
+                > Skeletal integrity: 98%
+            </div>
+        </div>
+        <div class="panel-right hud-panel">
+            <h3>REAL-TIME VITALS</h3>
+            <div class="data-row"><span>HEART RATE</span><span class="data-val" id="hud-bpm">72 BPM</span></div>
+            <canvas id="ecg-canvas"></canvas>
+            <div class="data-row" style="margin-top:15px;"><span>OXYGEN (SpO2)</span><span class="data-val" id="hud-spo2">98%</span></div>
+            <div class="data-row"><span>BODY TEMP</span><span class="data-val">36.5°C</span></div>
+        </div>
+        <div class="panel-bottom hud-panel">
+            <h3>AI DIAGNOSIS LOG</h3>
+            <div id="hud-log" style="font-family: monospace; font-size: 0.8rem; color: #00ff00; text-align: left; height: 60px; overflow: hidden;">
+                [SYSTEM] Connected to Smart Ambulance Network.<br>
+                [AI] No critical anomalies detected in vital signs.
+            </div>
+        </div>
+    </div>
+    <div class="back-btn" id="exit-health-btn">EXIT SCAN MODE</div>
+
+    <div id="exp-overlay">
+        <div class="exp-frame">
+            <div class="close-exp-btn" onclick="closeExperience()">×</div>
+            <div class="exp-header">PROFESSIONAL TIMELINE</div>
+            
+            <div class="exp-timeline-wrapper">
+                <div class="timeline-axis"></div>
+                
+                <div class="timeline-node node-top" style="left: 15%">
+                    <div class="exp-card">
+                        <h4>SENIOR AI ENGINEER</h4>
+                        <p>NEXUS LAB (2023 - Present)<br>Developing smart ambulance AI systems.</p>
+                        <div class="mini-chart">
+                            <div class="chart-bar" style="height:40%"></div>
+                            <div class="chart-bar" style="height:70%"></div>
+                            <div class="chart-bar" style="height:50%"></div>
+                            <div class="chart-bar" style="height:90%"></div>
+                            <div class="chart-bar" style="height:60%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-node node-bottom" style="left: 38%">
+                    <div class="exp-card">
+                        <h4>DATA SCIENTIST</h4>
+                        <p>CYBERNETICS SOL (2021 - 2023)<br>Medical data analysis & visualization.</p>
+                        <div class="mini-chart">
+                            <div class="chart-bar" style="height:80%"></div>
+                            <div class="chart-bar" style="height:30%"></div>
+                            <div class="chart-bar" style="height:60%"></div>
+                            <div class="chart-bar" style="height:40%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-node node-top" style="left: 62%">
+                    <div class="exp-card">
+                        <h4>UX RESEARCHER</h4>
+                        <p>HCI LAB (2020 - 2021)<br>Brain-Computer Interface Study.</p>
+                        <div class="mini-chart">
+                            <div class="chart-bar" style="height:20%"></div>
+                            <div class="chart-bar" style="height:50%"></div>
+                            <div class="chart-bar" style="height:80%"></div>
+                            <div class="chart-bar" style="height:30%"></div>
+                            <div class="chart-bar" style="height:70%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="timeline-node node-bottom" style="left: 85%">
+                    <div class="exp-card">
+                        <h4>JUNIOR DEV</h4>
+                        <p>STARTUP INC (2019 - 2020)<br>Full-stack web development.</p>
+                         <div style="font-size:0.6rem; color:#666; margin-top:5px;">Perf Rating: A+</div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-generic" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-close-btn" id="close-generic-btn">×</div>
+            <h2 id="modal-title" style="color:white; margin-bottom:20px;">Title</h2>
+            <p id="modal-desc" style="color:#ccc; line-height:1.6;">Description</p>
+        </div>
+    </div>
+
+    <script type="x-shader/x-vertex" id="auroraVertexShader">
+        attribute float size; attribute float aRandom; attribute float aAlpha; varying vec3 vColor; varying float vAlpha; uniform float uTime; uniform vec3 uColor1; uniform vec3 uColor2;
+        vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;} vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;} vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);} vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+        float snoise(vec3 v){ const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0); vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx); vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy); vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy; i=mod289(i); vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0)); float n_=0.142857142857; vec3 ns=n_*D.wyz-D.xzx; vec4 j=p-49.0*floor(p*ns.z*ns.z); vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_); vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y); vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw); vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0)); vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww; vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w); vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3))); p0*=norm.x; p1*=norm.y; p2*=norm.z; p3*=norm.w; vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m; return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3))); }
+        void main() { vec3 pos=position; float noise=snoise(vec3(pos.x*0.05, pos.y*0.05+uTime*0.1, pos.z*0.05)); pos+=noise*1.5; vColor=mix(uColor1, uColor2, position.y/20.0+0.5); vAlpha=aAlpha*(0.5+0.5*noise); vec4 mvPosition=modelViewMatrix*vec4(pos,1.0); gl_PointSize=size*(300.0/-mvPosition.z); gl_Position=projectionMatrix*mvPosition; }
+    </script>
+    <script type="x-shader/x-fragment" id="auroraFragmentShader">
+        uniform float opacity; varying vec3 vColor; varying float vAlpha;
+        void main() { vec2 coord=gl_PointCoord-vec2(0.5); if(length(coord)>0.5) discard; float glow=1.0-(length(coord)*2.0); glow=pow(glow,1.5); gl_FragColor=vec4(vColor, opacity*vAlpha*glow); }
+    </script>
+    <script type="x-shader/x-vertex" id="vertexshader">
+        attribute float size; attribute vec3 customColor; varying vec3 vColor;
+        void main() { vColor = customColor; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * (300.0 / -mvPosition.z); gl_Position = projectionMatrix * mvPosition; }
+    </script>
+    <script type="x-shader/x-fragment" id="fragmentshader">
+        uniform vec3 color; uniform float opacity; varying vec3 vColor;
+        void main() { gl_FragColor = vec4(color * vColor, opacity); if(length(gl_PointCoord - vec2(0.5, 0.5)) > 0.475) discard; }
+    </script>
+
+    <script>
+        const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0x030305, 0.005);
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 3000);
+        let initialCameraZ = 12; camera.position.z = initialCameraZ;
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ReinhardToneMapping;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0x101010); scene.add(ambientLight);
+        const sunLight = new THREE.PointLight(0xffffff, 1.2, 300); sunLight.position.set(0, 0, 0); scene.add(sunLight);
+
+        const renderScene = new THREE.RenderPass(scene, camera);
+        const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+        bloomPass.threshold = 0.1; bloomPass.strength = 1.5; bloomPass.radius = 0.5;
+        const composer = new THREE.EffectComposer(renderer); composer.addPass(renderScene); composer.addPass(bloomPass);
+
+        const raycasterObj = new THREE.Raycaster(); const mouse = new THREE.Vector2(9999, 9999);
+        const universeGroup = new THREE.Group(); scene.add(universeGroup);
+        const humanGroup = new THREE.Group(); scene.add(humanGroup); humanGroup.visible = false;
+
+        const nexusGroup = new THREE.Group(); nexusGroup.position.y = 1.0; universeGroup.add(nexusGroup);
+        const coreGroup = new THREE.Group(); nexusGroup.add(coreGroup);
+
+        function createShaderMaterial(baseOpacity, colorVal) {
+            return new THREE.ShaderMaterial({
+                uniforms: { color: { value: new THREE.Color(colorVal || 0xffffff) }, opacity: { value: baseOpacity } },
+                vertexShader: document.getElementById('vertexshader').textContent,
+                fragmentShader: document.getElementById('fragmentshader').textContent,
+                transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+        }
+
+        const pCount = 50000; const pPos = new Float32Array(pCount*3); const pCol = new Float32Array(pCount*3); const pSiz = new Float32Array(pCount);
+        const palette = ["#ff00cc", "#00ffff", "#3300ff", "#ff3399", "#0099ff"].map(c=>new THREE.Color(c));
+        for(let i=0; i<pCount; i++) {
+            const phi = Math.acos(-1+(2*i)/pCount); const theta = Math.sqrt(pCount*Math.PI)*phi;
+            const r = 2.8 + Math.random()*0.3;
+            pPos[i*3]=r*Math.sin(phi)*Math.cos(theta); pPos[i*3+1]=r*Math.sin(phi)*Math.sin(theta); pPos[i*3+2]=r*Math.cos(phi);
+            let t = (pPos[i*3+1]/r)*0.5+0.5; let idx = Math.floor(t*(palette.length-1));
+            let c = new THREE.Color(); c.copy(palette[idx]).lerp(palette[idx+1], t*(palette.length-1)-idx);
+            pCol[i*3]=c.r; pCol[i*3+1]=c.g; pCol[i*3+2]=c.b; pSiz[i]=0.01+Math.random()*0.02;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('customColor', new THREE.BufferAttribute(pCol, 3)); pGeo.setAttribute('size', new THREE.BufferAttribute(pSiz, 1));
+        coreGroup.add(new THREE.Points(pGeo, createShaderMaterial(0.4)));
+
+        const sensorNodes = [];
+        function createNode(x, y, z, id, color) {
+            const geo = new THREE.SphereGeometry(0.15, 16, 16);
+            const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.9 });
+            const node = new THREE.Mesh(geo, mat); node.position.set(x, y, z);
+            node.userData = { id: id, baseColor: new THREE.Color(color) };
+            coreGroup.add(node); sensorNodes.push(node);
+        }
+        createNode(2.4, 1.4, 1, "HCD", "#00ffff"); createNode(-2.4, 1.4, -1, "AI", "#ff00ff");
+        createNode(2.4, -1.4, -1, "HCI", "#ffff00"); createNode(-2.4, -1.4, 1, "Health", "#00ff00");
+
+        const ringGroup = new THREE.Group(); nexusGroup.add(ringGroup);
+        function createRing(r, c1, c2, count, rotX, rotY) {
+            const geo = new THREE.BufferGeometry(); const pos=[]; const col=[]; const siz=[];
+            const color1=new THREE.Color(c1); const color2=new THREE.Color(c2);
+            for(let i=0; i<count; i++) {
+                const ang=(i/count)*Math.PI*2; const rad=r+(Math.random()-0.5)*0.5;
+                pos.push(rad*Math.cos(ang), (Math.random()-0.5)*0.2, rad*Math.sin(ang));
+                let c=color1.clone().lerp(color2, i/count); col.push(c.r,c.g,c.b); siz.push(0.02);
+            }
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('customColor', new THREE.Float32BufferAttribute(col,3)); geo.setAttribute('size', new THREE.Float32BufferAttribute(siz,1));
+            const mesh = new THREE.Points(geo, createShaderMaterial(0.5));
+            const g = new THREE.Group(); g.add(mesh); mesh.rotation.x=rotX; mesh.rotation.y=rotY;
+            ringGroup.add(g); return g;
+        }
+        createRing(4.5, "#0000ff", "#00ffff", 3000, Math.PI/4, Math.PI/4).userData={speed:0.002};
+        createRing(4.5, "#ff3399", "#ff6600", 3000, -Math.PI/4, -Math.PI/4).userData={speed:-0.002};
+
+        const bgGroup = new THREE.Group(); scene.add(bgGroup);
+        function createWallAurora(c1, c2, isLeft) {
+            const cnt=80000; const geo=new THREE.BufferGeometry();
+            const pos=new Float32Array(cnt*3); const siz=new Float32Array(cnt); const rnd=new Float32Array(cnt); const alp=new Float32Array(cnt);
+            const h=40, d=30;
+            for(let i=0; i<cnt; i++) {
+                let r = Math.pow(Math.random(), 2.0); let x, y, z;
+                if(isLeft) { x = -50 + r*35; y = (Math.random()-0.5)*h + Math.sin(x*0.1)*5.0; z = (Math.random()-0.5)*d - 10; }
+                else { x = 50 - r*35; y = (Math.random()-0.5)*h + Math.cos(x*0.1)*5.0; z = (Math.random()-0.5)*d - 10; }
+                pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
+                siz[i]=(0.03+Math.random()*0.05)*(1.0-r*0.5); rnd[i]=Math.random(); alp[i]=1.0-r;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos,3)); geo.setAttribute('size', new THREE.BufferAttribute(siz,1));
+            geo.setAttribute('aRandom', new THREE.BufferAttribute(rnd,1)); geo.setAttribute('aAlpha', new THREE.BufferAttribute(alp,1));
+            const mat = new THREE.ShaderMaterial({
+                uniforms: { uTime: {value:0}, uColor1: {value:new THREE.Color(c1)}, uColor2: {value:new THREE.Color(c2)}, opacity: {value:0} },
+                vertexShader: document.getElementById('auroraVertexShader').textContent,
+                fragmentShader: document.getElementById('auroraFragmentShader').textContent,
+                transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+            });
+            const mesh = new THREE.Points(geo, mat); bgGroup.add(mesh); return mesh;
+        }
+        const leftAurora = createWallAurora("#ff3399", "#ff00cc", true);
+        const rightAurora = createWallAurora("#00ffff", "#3300ff", false);
+
+        function createPPlanet(size, x, y, z, c1, c2, ring) {
+            const cnt=10000; const geo=new THREE.BufferGeometry();
+            const pos=new Float32Array(cnt*3); const col=new Float32Array(cnt*3); const siz=new Float32Array(cnt);
+            const cl1=new THREE.Color(c1); const cl2=new THREE.Color(c2);
+            for(let i=0; i<cnt; i++) {
+                const phi=Math.acos(-1+(2*i)/cnt); const theta=Math.sqrt(cnt*Math.PI)*phi;
+                const r=size+(Math.random()-0.5)*size*0.1;
+                pos[i*3]=r*Math.sin(phi)*Math.cos(theta); pos[i*3+1]=r*Math.sin(phi)*Math.sin(theta); pos[i*3+2]=r*Math.cos(phi);
+                let c=cl1.clone().lerp(cl2, (pos[i*3+1]/size)*0.5+0.5);
+                col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b; siz[i]=(0.01+Math.random()*0.02)*size;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos,3)); geo.setAttribute('customColor', new THREE.BufferAttribute(col,3)); geo.setAttribute('size', new THREE.BufferAttribute(siz,1));
+            const mesh = new THREE.Points(geo, createShaderMaterial(0.5)); mesh.position.set(x,y,z);
+            const g = new THREE.Group(); g.add(mesh);
+            if(ring) {
+                const rGeo=new THREE.BufferGeometry(); const rPos=[]; const rCol=[]; const rSiz=[];
+                for(let i=0; i<2000; i++) {
+                    const ang=(i/2000)*Math.PI*2; const rad=size*1.5+(Math.random()-0.5)*size*0.1;
+                    rPos.push(rad*Math.cos(ang), (Math.random()-0.5)*size*0.05, rad*Math.sin(ang));
+                    let c=cl1.clone().lerp(cl2, i/2000); rCol.push(c.r,c.g,c.b); rSiz.push(0.01);
+                }
+                rGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos,3)); rGeo.setAttribute('customColor', new THREE.Float32BufferAttribute(rCol,3)); rGeo.setAttribute('size', new THREE.Float32BufferAttribute(rSiz,1));
+                const rMesh = new THREE.Points(rGeo, createShaderMaterial(0.4));
+                rMesh.rotation.x = Math.random(); rMesh.rotation.y = Math.random(); g.add(rMesh);
+            }
+            bgGroup.add(g); return g;
+        }
+        const planets = [];
+        planets.push(createPPlanet(1.2, -14, 8, -8, "#ff00cc", "#ff3399", true));
+        planets.push(createPPlanet(1.5, 16, -8, -12, "#00ffff", "#3300ff", true));
+        planets.push(createPPlanet(0.6, 12, 10, -18, "#800080", "#0000ff", false));
+        planets.push(createPPlanet(0.5, -10, -10, -15, "#ffd700", "#ff6600", false));
+
+        const loader = new THREE.GLTFLoader();
+        const layers = { skin: null, muscle: null, skeleton: null };
+
+        function loadLayerModel(fileName, colorHex, key, isVisible, intensity = 1.0) {
+            loader.load(fileName, function (gltf) {
+                const model = gltf.scene;
+                const box = new THREE.Box3().setFromObject(model);
+                const size = new THREE.Vector3(); box.getSize(size);
+                const targetHeight = 4.0; const scaleFactor = targetHeight / size.y;
+                model.scale.set(scaleFactor, scaleFactor, scaleFactor);
+                const center = new THREE.Vector3(); box.getCenter(center);
+                model.position.x = -center.x * scaleFactor; 
+                model.position.y = -center.y * scaleFactor - 1.0; 
+                model.position.z = -center.z * scaleFactor;
+
+                model.traverse((child) => {
+                    if (child.isMesh) {
+                        const matColor = new THREE.Color(colorHex);
+                        matColor.multiplyScalar(intensity); 
+                        child.material = new THREE.MeshBasicMaterial({
+                            color: matColor, 
+                            wireframe: true, transparent: true,
+                            opacity: key === 'skeleton' ? 0.4 : 0.15,
+                            blending: THREE.AdditiveBlending, depthWrite: false
+                        });
+                    }
+                });
+                model.visible = isVisible;
+                humanGroup.add(model);
+                layers[key] = model;
+                document.getElementById('loading-msg').style.display = 'none';
+            }, undefined, function (error) {
+                console.warn(`Failed to load ${fileName}`, error);
+                if(key === 'skin' && !layers.skin) createFallbackHuman();
+            });
+        }
+        loadLayerModel('./human_skin.glb', '#00ff00', 'skin', true, 0.5);
+        loadLayerModel('./human_muscle.glb', '#ff0055', 'muscle', false, 0.05);
+        loadLayerModel('./human_skeleton.glb', '#ffffff', 'skeleton', false, 0.05);
+
+        window.switchLayer = function(layerName, btnElement) {
+            if(layers.skin) layers.skin.visible = false;
+            if(layers.muscle) layers.muscle.visible = false;
+            if(layers.skeleton) layers.skeleton.visible = false;
+            if(layers[layerName]) layers[layerName].visible = true;
+            document.querySelectorAll('.layer-btn').forEach(b => {
+                b.classList.remove('active');
+                if(b.innerText === 'MUSCLE') b.style.color = '#ff88aa';
+                else if(b.innerText === 'BONE') b.style.color = '#dddddd';
+            });
+            btnElement.classList.add('active');
+        };
+
+        function createFallbackHuman() {
+            const hPos=[]; const hCol=[]; const hSiz=[]; const color = new THREE.Color("#00ff00");
+            function addPart(cnt, type, yOff, xS, yS, zS) {
+                for(let i=0; i<cnt; i++) {
+                    let x,y,z;
+                    if(type==='s') {
+                        const u=Math.random(), v=Math.random(); const t=2*Math.PI*u, p=Math.acos(2*v-1); const r=Math.pow(Math.random(),0.5); x=r*Math.sin(p)*Math.cos(t)*xS; y=r*Math.sin(p)*Math.sin(t)*yS+yOff; z=r*Math.cos(p)*zS;
+                    } else {
+                        const t=Math.random()*Math.PI*2; const r=Math.sqrt(Math.random())*xS; const h=(Math.random()-0.5)*yS; x=r*Math.cos(t); y=h+yOff; z=r*Math.sin(t)*zS;
+                    }
+                    hPos.push(x,y,z); hCol.push(color.r,color.g,color.b); hSiz.push(0.015+Math.random()*0.01);
+                }
+            }
+            addPart(5000, 'c', 0.0, 0.5, 3.5, 0.5);
+            const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(hPos, 3)); geo.setAttribute('customColor', new THREE.Float32BufferAttribute(hCol, 3)); geo.setAttribute('size', new THREE.Float32BufferAttribute(hSiz, 1));
+            humanGroup.add(new THREE.Points(geo, createShaderMaterial(0.6)));
+        }
+
+        const sGeo = new THREE.TorusGeometry(2.0, 0.02, 16, 100);
+        const sMat = new THREE.MeshBasicMaterial({ color: 0x00ff00, transparent:true, opacity:0.5 });
+        const scanRing = new THREE.Mesh(sGeo, sMat); scanRing.rotation.x = Math.PI/2;
+        humanGroup.add(scanRing); humanGroup.userData = { scanRing: scanRing };
+
+        let isHealthMode = false;
+        let targetCameraZ = initialCameraZ; let currentCameraZ = initialCameraZ;
+        let isDragging = false; let prevMouse = {x:0, y:0}; let rot = {x:0, y:0};
+
+        const modalData = {
+            "AI": { title: "Artificial Intelligence", desc: "사용자 패턴을 학습하여 최적의 경로와 환경을 제공하는 자율 주행 및 제어 시스템입니다." },
+            "HCI": { title: "HCI & UX", desc: "뇌파(EEG) 및 생체 신호를 이용한 비언어적 인터페이스를 연구합니다." },
+            "HCD": { title: "Human-Centered Design", desc: "인간 공학적 설계를 통해 사용자의 신체적, 인지적 부하를 최소화합니다." }
+        };
+
+        window.exitHealthMode = function() {
+            isHealthMode = false;
+            document.getElementById('health-hud').classList.remove('active');
+            document.getElementById('exit-health-btn').classList.remove('active');
+            document.getElementById('main-ui').style.opacity = 1;
+            
+            // EXP 창이 열려있다면 닫기
+            document.getElementById('exp-overlay').classList.remove('active');
+
+            gsap.to(humanGroup.scale, { x:0.1, y:0.1, z:0.1, duration:1, ease:"power2.in" });
+            setTimeout(()=>{ humanGroup.visible = false; }, 1000);
+
+            universeGroup.visible = true;
+            gsap.to(universeGroup.scale, { x:1, y:1, z:1, duration:1.5, delay:0.5, ease:"power2.out" });
+            gsap.to(universeGroup.position, { y:0, duration:1.5, delay:0.5 });
+        };
+
+        document.getElementById('exit-health-btn').addEventListener('click', window.exitHealthMode);
+        document.getElementById('close-generic-btn').addEventListener('click', () => { document.getElementById('modal-generic').classList.remove('active'); });
+
+        // [NEW] Experience 창 열기/닫기
+        window.openExperience = function() {
+            const overlay = document.getElementById('exp-overlay');
+            overlay.classList.add('active');
+            
+            // 애니메이션
+            const nodes = document.querySelectorAll('.timeline-node');
+            const cards = document.querySelectorAll('.exp-card');
+            gsap.fromTo('.timeline-axis', {width:0}, {width:'100%', duration:1, ease:'power2.out'});
+            
+            nodes.forEach((node, i) => {
+                gsap.fromTo(node, {scale:0, opacity:0}, {scale:1, opacity:1, duration:0.5, delay:0.5 + i*0.2, ease:'back.out'});
+            });
+            cards.forEach((card, i) => {
+                gsap.to(card, {opacity:1, scale:1, duration:0.5, delay:0.8 + i*0.2});
+            });
+        };
+
+        window.closeExperience = function() {
+            document.getElementById('exp-overlay').classList.remove('active');
+            // 리셋 (다음 열 때 애니메이션을 위해)
+            gsap.set('.exp-card', {opacity:0, scale:0.8});
+        };
+
+        window.addEventListener('mousedown', (e)=>{ isDragging=true; prevMouse={x:e.clientX, y:e.clientY} });
+        window.addEventListener('mousemove', (e)=>{
+            mouse.x=(e.clientX/window.innerWidth)*2-1; mouse.y=-(e.clientY/window.innerHeight)*2+1;
+            if(isDragging) {
+                const dx = e.clientX-prevMouse.x; const dy = e.clientY-prevMouse.y;
+                rot.y += dx*0.005; rot.x += dy*0.005; prevMouse={x:e.clientX, y:e.clientY};
+            }
+        });
+        window.addEventListener('mouseup', ()=>{ isDragging=false; });
+        
+        window.addEventListener('click', (e)=>{
+            if(isDragging || isHealthMode) return;
+            if(e.target.closest('.modal-content') || e.target.closest('#health-hud')) return;
+            
+            raycasterObj.setFromCamera(mouse, camera);
+            const intersects = raycasterObj.intersectObjects(sensorNodes);
+            if(intersects.length>0) {
+                const id = intersects[0].object.userData.id;
+                if(id === "Health") {
+                    enterHealthMode();
+                } else {
+                    const d = modalData[id];
+                    document.getElementById('modal-title').innerText = d.title;
+                    document.getElementById('modal-title').style.color = intersects[0].object.userData.baseColor.getStyle();
+                    document.getElementById('modal-desc').innerText = d.desc;
+                    document.getElementById('modal-generic').classList.add('active');
+                }
+            }
+        });
+
+        window.addEventListener('wheel', (e)=>{
+            if(document.querySelector('.modal-overlay.active')) return;
+            // 오버레이가 켜져있으면 줌 안되게
+            if(document.getElementById('exp-overlay').classList.contains('active')) return;
+
+            e.preventDefault(); targetCameraZ += e.deltaY * 0.01; targetCameraZ = Math.min(Math.max(targetCameraZ, 2.0), 40);
+        }, {passive:false});
+
+        window.addEventListener('resize', () => { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); composer.setSize(window.innerWidth, window.innerHeight); resizeECG(); });
+
+        function enterHealthMode() {
+            isHealthMode = true;
+            gsap.to(universeGroup.scale, { x:0.1, y:0.1, z:0.1, duration:1, ease:"power2.in" });
+            gsap.to(universeGroup.position, { y:10, duration:1 });
+            gsap.to(universeGroup, { visible:false, delay:1 });
+
+            humanGroup.visible = true; humanGroup.scale.set(0.1,0.1,0.1);
+            gsap.to(humanGroup.scale, { x:1.8, y:1.8, z:1.8, duration:1.5, delay:0.5, ease:"back.out(1.2)" });
+
+            document.getElementById('main-ui').style.opacity = 0;
+            setTimeout(()=>{
+                document.getElementById('health-hud').classList.add('active');
+                document.getElementById('exit-health-btn').classList.add('active');
+                resizeECG();
+            }, 1000);
+        }
+
+        // ECG Logic
+        const ecgCanvas = document.getElementById('ecg-canvas'); 
+        const ecgCtx = ecgCanvas.getContext('2d'); 
+        let ecgX = 0; let lastY = 0;
+        
+        function resizeECG() { 
+            ecgCanvas.width = ecgCanvas.offsetWidth; 
+            ecgCanvas.height = ecgCanvas.offsetHeight; 
+            lastY = ecgCanvas.height / 2;
+            ecgCtx.fillStyle = '#000000';
+            ecgCtx.fillRect(0,0, ecgCanvas.width, ecgCanvas.height);
+        }
+        resizeECG();
+
+        function drawECGFrame() {
+            if(!isHealthMode) return;
+            const w = ecgCanvas.width; const h = ecgCanvas.height; const centerY = h / 2; const speed = 3; 
+
+            ecgCtx.fillStyle = 'rgba(0,0,0,1)';
+            ecgCtx.fillRect(ecgX, 0, speed + 5, h);
+
+            ecgCtx.beginPath(); ecgCtx.strokeStyle = '#00ff00'; ecgCtx.lineWidth = 2; ecgCtx.shadowBlur = 10; ecgCtx.shadowColor = '#00ff00';
+            ecgCtx.moveTo(ecgX, lastY);
+
+            let newY = centerY; const cycle = 120; const pos = ecgX % cycle;
+            if (pos > 10 && pos < 20) { newY -= 10 * Math.sin((pos-10)/10 * Math.PI); } 
+            else if (pos > 30 && pos < 40) { 
+                if (pos < 33) newY += 10; else if (pos < 37) newY -= 50; else newY += 15; 
+            } else if (pos > 60 && pos < 80) { newY -= 15 * Math.sin((pos-60)/20 * Math.PI); } 
+            else { newY += (Math.random() - 0.5) * 4; }
+
+            ecgX += speed;
+            if (ecgX >= w) { ecgX = 0; lastY = centerY; ecgCtx.moveTo(0, centerY); }
+            ecgCtx.lineTo(ecgX, newY); ecgCtx.stroke();
+            lastY = newY; 
+
+            if (pos === 35) { document.getElementById('hud-bpm').innerText = (72 + Math.floor(Math.random()*6 - 3)) + " BPM"; }
+        }
+
+        const wfC = document.getElementById('waveform-canvas-js'); const wfCtx = wfC.getContext('2d'); let wfT = 0;
+        function resizeWf() { wfC.width = wfC.parentElement.offsetWidth; wfC.height = wfC.parentElement.offsetHeight; } resizeWf();
+        function drawWf() {
+            wfCtx.clearRect(0,0,wfC.width,wfC.height); wfT+=0.1; wfCtx.beginPath(); wfCtx.moveTo(0, wfC.height/2);
+            for(let i=0; i<wfC.width; i+=5) wfCtx.lineTo(i, wfC.height/2 + Math.sin(i*0.02 + wfT)*20);
+            wfCtx.strokeStyle = '#66fcf1'; wfCtx.stroke(); requestAnimationFrame(drawWf);
+        }
+        drawWf();
+
+        setTimeout(()=>{ document.body.classList.add('intro-finished'); gsap.to(leftAurora.material.uniforms.opacity, {value:0.8, duration:3}); gsap.to(rightAurora.material.uniforms.opacity, {value:0.8, duration:3}); }, 1500);
+        
+        const clock = new THREE.Clock(); let simTime = 0;
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta(); simTime += delta;
+
+            currentCameraZ += (targetCameraZ - currentCameraZ) * 0.1; camera.position.z = currentCameraZ;
+
+            if(!isHealthMode) {
+                nexusGroup.rotation.y += (rot.y - nexusGroup.rotation.y) * 0.05;
+                nexusGroup.rotation.x += (rot.x - nexusGroup.rotation.x) * 0.05;
+                coreGroup.rotation.y += 0.004;
+                ringGroup.children.forEach(r => r.rotation.y += r.userData.speed);
+                raycasterObj.setFromCamera(mouse, camera);
+                const intersects = raycasterObj.intersectObjects(sensorNodes);
+                sensorNodes.forEach(n => { n.material.color.copy(n.userData.baseColor); n.scale.set(1,1,1); });
+                document.body.style.cursor = 'default';
+                if(intersects.length>0 && !isDragging) { intersects[0].object.material.color.set(0xffffff); intersects[0].object.scale.set(1.2,1.2,1.2); document.body.style.cursor = 'pointer'; }
+                leftAurora.material.uniforms.uTime.value = simTime; rightAurora.material.uniforms.uTime.value = simTime;
+                planets.forEach((p, i) => { p.rotation.y += 0.001 * (i%2==0?1:-1); if(p.children.length>1) p.children[1].rotation.z += 0.002; });
+            } else {
+                if(!isDragging) rot.y += 0.005;
+                humanGroup.rotation.y = rot.y; humanGroup.rotation.x = rot.x * 0.5;
+                if(humanGroup.userData.scanRing) humanGroup.userData.scanRing.position.y = Math.sin(simTime*2)*2;
+                drawECGFrame();
+            }
+            composer.render();
+        }
+        animate();
+    </script>
+</body>
+</html>
